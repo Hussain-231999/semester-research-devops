@@ -882,3 +882,141 @@ footer {
   font-size: .82rem;
   text-align: center;
 }
+
+/* ---- Account, history, catalog details ---- */
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.user-chip {
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+}
+
+button.small {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-top: 8px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.narrow {
+  width: auto;
+  padding-inline: 24px;
+}
+
+.auth-view {
+  display: flex;
+  justify-content: center;
+  padding-block: 8px 32px;
+}
+
+.auth-card {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 14px;
+}
+
+.auth-card input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d0d5dd;
+  border-radius: 10px;
+  font: inherit;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f2f4f7;
+}
+
+.auth-tabs button {
+  border: 0;
+  border-radius: 9px;
+  padding: 8px;
+  font: inherit;
+  font-weight: 600;
+  background: transparent;
+  cursor: pointer;
+}
+
+.auth-tabs button.active {
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+}
+
+tr.clickable {
+  cursor: pointer;
+}
+
+tr.clickable:hover,
+tr.clickable:focus-visible {
+  background: #f5f8ff;
+  outline: none;
+}
+
+.detail-card {
+  margin-bottom: 20px;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+}
+
+.detail-grid div {
+  padding: 12px;
+  border-radius: 10px;
+  background: #f9fafb;
+}
+
+.detail-grid dt {
+  font-size: 0.8rem;
+  color: #667085;
+}
+
+.detail-grid dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+}
+
+.pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pill-late {
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.pill-ok {
+  background: #ecfdf3;
+  color: #067647;
+}

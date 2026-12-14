@@ -8,7 +8,8 @@ import pandas as pd
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 INPUT_PATH = ROOT_DIR / "raw" / "flights.csv"
-OUTPUT_PATH = ROOT_DIR.parent / "frontend" / "src" / "flight-stats.json"
+# The PHP backend serves this file as the flight catalog (/api/catalog/...).
+OUTPUT_PATH = ROOT_DIR.parent / "backend-php" / "data" / "catalog.json"
 CHUNK_SIZE = 250_000
 DELAY_THRESHOLD_MINUTES = 15
 

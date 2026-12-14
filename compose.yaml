@@ -1,0 +1,98 @@
+# Flight delay platform: Angular (Nginx) -> PHP API -> Python ML service + MySQL.
+#
+#   cp .env.example .env
+#   docker compose up -d --build
+#
+# Images are tagged with ${APP_VERSION} (e.g. v1.0.0) and :latest.
+
+name: flight-delay
+
+services:
+  mysql:
+    container_name: fd-mysql
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-flightdelay}
+      MYSQL_USER: ${MYSQL_USER:-flightdelay}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - backend-net
+
+  ml-service:
+    container_name: fd-ml-service
+    build:
+      context: ./ml-service
+      tags:
+        - flight-delay/ml-service:latest
+    image: flight-delay/ml-service:${APP_VERSION:-v1.0.0}
+    restart: unless-stopped
+    environment:
+      MODEL_PATH: ${MODEL_PATH:-/app/models/flight_delay_models.pkl}
+    networks:
+      - backend-net
+
+  backend-php:
+    container_name: fd-backend-php
+    build:
+      context: ./backend-php
+      tags:
+        - flight-delay/backend-php:latest
+    image: flight-delay/backend-php:${APP_VERSION:-v1.0.0}
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-flightdelay}
+      MYSQL_USER: ${MYSQL_USER:-flightdelay}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:5000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost}
+    ports:
+      - "${BACKEND_PORT:-8080}:80"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      ml-service:
+        condition: service_healthy
+    networks:
+      - backend-net
+      - frontend-net
+
+  frontend:
+    container_name: fd-frontend
+    build:
+      context: ./frontend
+      tags:
+        - flight-delay/frontend:latest
+    image: flight-delay/frontend:${APP_VERSION:-v1.0.0}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      backend-php:
+        condition: service_healthy
+    networks:
+      - frontend-net
+
+networks:
+  # Public side: browser-facing Nginx and the PHP API.
+  frontend-net:
+    driver: bridge
+  # Private side: PHP, the ML service and MySQL. Not reachable from the frontend.
+  backend-net:
+    driver: bridge
+
+volumes:
+  mysql-data:

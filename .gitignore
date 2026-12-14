@@ -37,3 +37,6 @@ paper/*.synctex.gz
 .claude/
 .DS_Store
 Thumbs.db
+
+# Test output
+frontend/coverage/
