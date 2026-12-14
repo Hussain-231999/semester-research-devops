@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+training/
+desktop/
+models/base_paper_results.json
+README.md
+requirements-ml.txt

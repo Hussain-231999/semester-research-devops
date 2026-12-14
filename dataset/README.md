@@ -42,7 +42,7 @@ Download `flights.csv` from the Kaggle dataset
 
 | Script | Purpose |
 | --- | --- |
-| `scripts/build_flight_stats.py` | Reads the full CSV in chunks and writes the dashboard summary `frontend/src/flight-stats.json` |
+| `scripts/build_flight_stats.py` | Reads the full CSV in chunks and writes the catalog served by the PHP API, `backend-php/data/catalog.json` |
 | `scripts/test_build_flight_stats.py` | Unit test for the summary script (`py -m unittest discover dataset/scripts`) |
 | `../ml-service/training/train_model.py` | Filtering, feature engineering, and training of the deployed classifier |
 | `../ml-service/training/reproduce_base_paper.py` | Base-paper reproduction and leakage test |

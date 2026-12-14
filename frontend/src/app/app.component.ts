@@ -1,101 +1,22 @@
-import { HttpClient } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-
-interface PredictionResponse {
-  prediction: string;
-  delay_probability: number;
-  model: string;
-  threshold: number;
-}
-
-interface Airline {
-  code: string;
-  name: string;
-}
-
-interface OptionsResponse {
-  airlines: Airline[];
-  airports: string[];
-}
-
-interface CompletedFlightStats {
-  completed_flights: number;
-  delayed_flights: number;
-  delay_rate: number;
-  avg_arrival_delay_minutes: number;
-}
-
-interface AirlineStats extends CompletedFlightStats {
-  code: string;
-  name: string;
-  total_flights: number;
-  canceled_flights: number;
-  diverted_flights: number;
-  cancellation_rate: number;
-}
-
-interface AirportStats {
-  code: string;
-  departure_flights: number;
-  departure_delayed_flights: number;
-  departure_delay_rate: number;
-  departure_avg_arrival_delay_minutes: number;
-  arrival_flights: number;
-  arrival_delayed_flights: number;
-  arrival_delay_rate: number;
-  arrival_avg_arrival_delay_minutes: number;
-}
-
-interface MonthlyStats extends CompletedFlightStats {
-  month: number;
-}
-
-interface FlightInsights {
-  data_year: number;
-  source: string;
-  delay_threshold_minutes: number;
-  definitions: {
-    completed_flight: string;
-    delay_rate: string;
-    airport_delay_rate: string;
-  };
-  overview: {
-    total_flights: number;
-    completed_flights: number;
-    delayed_flights: number;
-    canceled_flights: number;
-    diverted_flights: number;
-    delay_rate: number;
-    cancellation_rate: number;
-    avg_arrival_delay_minutes: number;
-  };
-  airlines: AirlineStats[];
-  airports: AirportStats[];
-  monthly: MonthlyStats[];
-}
+import { forkJoin } from 'rxjs';
+import { ApiService, apiErrorMessage } from './api.service';
+import { AuthService } from './auth.service';
+import {
+  AirlineStats, AirportStats, CatalogOverview, FlightForm, Prediction, User
+} from './models';
 
 interface Choice {
   value: number;
   label: string;
 }
 
-interface FlightForm {
-  MONTH: number;
-  DAY: number;
-  DAY_OF_WEEK: number;
-  AIRLINE: string;
-  ORIGIN_AIRPORT: string;
-  DESTINATION_AIRPORT: string;
-  SCHEDULED_TIME: number;
-  DISTANCE: number;
-  SCHEDULED_DEPARTURE_HOUR: number;
-}
-
 type ApiState = 'loading' | 'online' | 'offline';
-type InsightsState = 'loading' | 'ready' | 'error';
-type AppView = 'predictor' | 'insights';
+type LoadState = 'loading' | 'ready' | 'error';
+export type AppView = 'predictor' | 'insights' | 'history' | 'account';
+type AuthMode = 'login' | 'register';
 
 // The model was trained on 2015 flights, so dates follow the 2015 calendar.
 const DATA_YEAR = 2015;
@@ -128,10 +49,12 @@ function pad(value: number): string {
   styleUrl: './app.component.css'
 })
 export class AppComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  readonly apiUrl = 'http://localhost:5000';
+  private readonly api = inject(ApiService);
+  readonly auth = inject(AuthService);
+
   readonly dataYear = DATA_YEAR;
   readonly monthNames = MONTH_NAMES;
+  readonly weekdayNames = WEEKDAY_NAMES;
 
   readonly months: Choice[] = MONTH_NAMES.map((label, index) => ({ value: index + 1, label }));
   readonly weekdays: Choice[] = WEEKDAY_NAMES.map((label, index) => ({ value: index + 1, label }));
@@ -149,13 +72,29 @@ export class AppComponent implements OnInit {
   }));
   days: Choice[] = [];
 
-  airlines: Airline[] = [];
-  airports: string[] = [];
   apiState: ApiState = 'loading';
+  mlState: ApiState = 'loading';
   selectedView: AppView = 'predictor';
-  insightsState: InsightsState = 'loading';
-  insights: FlightInsights | null = null;
+
+  // Catalog
+  catalogState: LoadState = 'loading';
+  overview: CatalogOverview | null = null;
+  airlines: AirlineStats[] = [];
+  airportStats: AirportStats[] = [];
+  airports: string[] = [];
   airportSearch = '';
+  selectedAirline: AirlineStats | null = null;
+  selectedAirport: AirportStats | null = null;
+
+  // Account
+  authMode: AuthMode = 'login';
+  credentials = { name: '', email: '', password: '' };
+  authError = '';
+  authLoading = false;
+
+  // History
+  historyState: LoadState = 'loading';
+  history: Prediction[] = [];
 
   readonly form: FlightForm = {
     MONTH: 6,
@@ -169,14 +108,17 @@ export class AppComponent implements OnInit {
     SCHEDULED_DEPARTURE_HOUR: 8
   };
 
-  result: PredictionResponse | null = null;
+  result: Prediction | null = null;
   error = '';
   loading = false;
 
   ngOnInit(): void {
     this.onDateChange();
-    this.loadOptions();
-    this.loadInsights();
+    this.loadCatalog();
+  }
+
+  get user(): User | null {
+    return this.auth.user;
   }
 
   get sameAirport(): boolean {
@@ -184,7 +126,7 @@ export class AppComponent implements OnInit {
   }
 
   get airlineName(): string {
-    return this.airlines.find((airline) => airline.code === this.form.AIRLINE)?.name ?? this.form.AIRLINE;
+    return this.airlineNameFor(this.form.AIRLINE);
   }
 
   get dateLabel(): string {
@@ -192,55 +134,81 @@ export class AppComponent implements OnInit {
     return `${weekday}, ${MONTH_NAMES[this.form.MONTH - 1]} ${this.form.DAY}`;
   }
 
-  loadOptions(): void {
+  airlineNameFor(code: string): string {
+    return this.airlines.find((airline) => airline.code === code)?.name ?? code;
+  }
+
+  show(view: AppView): void {
+    this.selectedView = view;
+    if (view === 'history' && this.auth.isLoggedIn) {
+      this.loadHistory();
+    }
+  }
+
+  loadCatalog(): void {
     this.apiState = 'loading';
-    this.http.get<OptionsResponse>(`${this.apiUrl}/options`).subscribe({
-      next: (options) => {
-        this.airlines = options.airlines;
-        this.airports = options.airports;
+    this.catalogState = 'loading';
+
+    this.api.health().subscribe({
+      next: (health) => (this.mlState = health.ml_service === 'ok' ? 'online' : 'offline'),
+      error: () => (this.mlState = 'offline')
+    });
+
+    forkJoin({
+      overview: this.api.overview(),
+      airlines: this.api.airlines(),
+      airports: this.api.airports()
+    }).subscribe({
+      next: ({ overview, airlines, airports }) => {
+        this.overview = overview;
+        this.airlines = [...airlines].sort((left, right) => left.name.localeCompare(right.name));
+        this.airportStats = airports;
+        this.airports = airports.map((airport) => airport.code).sort();
         this.apiState = 'online';
+        this.catalogState = 'ready';
       },
       error: () => {
         this.apiState = 'offline';
+        this.catalogState = 'error';
       }
     });
   }
 
-  loadInsights(): void {
-    this.insightsState = 'loading';
-    this.http.get<FlightInsights>('assets/flight-stats.json').subscribe({
-      next: (insights) => {
-        this.insights = insights;
-        this.insightsState = 'ready';
-      },
-      error: () => {
-        this.insightsState = 'error';
-      }
-    });
-  }
+  // ---- Catalog / insights ----
 
   get airlinesByDelayRate(): AirlineStats[] {
-    return [...(this.insights?.airlines ?? [])]
-      .sort((left, right) => right.delay_rate - left.delay_rate);
+    return [...this.airlines].sort((left, right) => right.delay_rate - left.delay_rate);
   }
 
   get filteredAirports(): AirportStats[] {
     const query = this.airportSearch.trim().toUpperCase();
-    return (this.insights?.airports ?? [])
-      .filter((airport) => airport.code.includes(query))
-      .sort((left, right) =>
-        right.departure_flights + right.arrival_flights -
-        (left.departure_flights + left.arrival_flights)
-      );
+    return this.airportStats.filter((airport) => airport.code.includes(query));
   }
 
   get maxMonthlyDelayRate(): number {
-    return Math.max(0, ...(this.insights?.monthly ?? []).map((month) => month.delay_rate));
+    return Math.max(0, ...(this.overview?.monthly ?? []).map((month) => month.delay_rate));
   }
 
   monthBarWidth(rate: number): number {
     return this.maxMonthlyDelayRate > 0 ? rate / this.maxMonthlyDelayRate * 100 : 0;
   }
+
+  openAirline(code: string): void {
+    this.selectedAirport = null;
+    this.api.airline(code).subscribe({ next: (airline) => (this.selectedAirline = airline) });
+  }
+
+  openAirport(code: string): void {
+    this.selectedAirline = null;
+    this.api.airport(code).subscribe({ next: (airport) => (this.selectedAirport = airport) });
+  }
+
+  closeDetail(): void {
+    this.selectedAirline = null;
+    this.selectedAirport = null;
+  }
+
+  // ---- Predictor ----
 
   onDateChange(): void {
     const daysInMonth = new Date(DATA_YEAR, this.form.MONTH, 0).getDate();
@@ -268,19 +236,72 @@ export class AppComponent implements OnInit {
   }
 
   predict(): void {
+    if (!this.auth.isLoggedIn) {
+      this.show('account');
+      return;
+    }
     this.loading = true;
     this.clearResult();
-    this.http.post<PredictionResponse>(`${this.apiUrl}/predict`, this.form).subscribe({
+    this.api.predict(this.form).subscribe({
       next: (result) => {
         this.result = result;
         this.loading = false;
       },
-      error: (response: { status?: number; error?: { error?: string } }) => {
-        this.error = response.status === 0
-          ? 'Cannot reach the prediction API. Make sure Flask is running on port 5000.'
-          : response.error?.error ?? 'The prediction request failed.';
+      error: (response: { status?: number; error?: unknown }) => {
+        this.error = response.status === 401
+          ? 'Your session expired. Please log in again.'
+          : apiErrorMessage(response);
         this.loading = false;
       }
+    });
+  }
+
+  // ---- Account ----
+
+  setAuthMode(mode: AuthMode): void {
+    this.authMode = mode;
+    this.authError = '';
+  }
+
+  submitAuth(): void {
+    this.authLoading = true;
+    this.authError = '';
+    const { name, email, password } = this.credentials;
+    const request = this.authMode === 'register'
+      ? this.api.register(name, email, password)
+      : this.api.login(email, password);
+
+    request.subscribe({
+      next: (response) => {
+        this.auth.save(response);
+        this.credentials = { name: '', email: '', password: '' };
+        this.authLoading = false;
+        this.show('predictor');
+      },
+      error: (response: { status?: number; error?: unknown }) => {
+        this.authError = apiErrorMessage(response);
+        this.authLoading = false;
+      }
+    });
+  }
+
+  logout(): void {
+    this.auth.logout();
+    this.history = [];
+    this.result = null;
+    this.show('account');
+  }
+
+  // ---- History ----
+
+  loadHistory(): void {
+    this.historyState = 'loading';
+    this.api.predictions().subscribe({
+      next: (predictions) => {
+        this.history = predictions;
+        this.historyState = 'ready';
+      },
+      error: () => (this.historyState = 'error')
     });
   }
 }

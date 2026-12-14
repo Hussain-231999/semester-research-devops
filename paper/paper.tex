@@ -77,15 +77,16 @@ scheduled speed, route) does not help ($R^2=0.051$), which we report as
 a negative result. We then train a pre-departure classifier for delays of
 15 minutes or more. XGBoost reaches ROC-AUC 0.709 and F1 0.414, compared
 with 0.641 and 0.363 for a Logistic Regression baseline. The model is
-deployed through a Flask API and an Angular web application, packaged
-with Docker and built by a GitHub Actions CI/CD pipeline. Our
+deployed as a containerised Angular, PHP and Python platform on AWS EC2,
+with decoupled and combined GitHub Actions pipelines, end-to-end tests
+and Ansible configuration management. Our
 contribution is improved validity and reproducibility, not higher raw
 accuracy.
 \end{abstract}
 
 \begin{IEEEkeywords}
 flight delay prediction, data leakage, XGBoost, reproducibility,
-pre-departure prediction, MLOps, CI/CD
+pre-departure prediction, MLOps, CI/CD, Docker, AWS, Ansible
 \end{IEEEkeywords}
 
 % ---------------------------------------------------------------------
@@ -131,8 +132,9 @@ Our contributions are:
   \item \textbf{An honest negative result.} Engineered schedule features
   do not improve pre-departure regression.
   \item \textbf{A deployable pre-departure classifier} (ROC-AUC 0.709,
-  versus 0.641 for a Logistic Regression baseline), served by a Flask API
-  and an Angular web app with Docker and a GitHub Actions CI/CD pipeline.
+  versus 0.641 for a Logistic Regression baseline), delivered as a
+  multi-service platform with automated CI/CD, E2E testing and cloud
+  deployment (Section~\ref{sec:devops}).
 \end{itemize}
 
 We stress that the contribution is \emph{improved validity, not higher
@@ -332,63 +334,143 @@ classification results answer a different question from the regression
 results and are never compared with MAE or $R^2$.
 
 % ---------------------------------------------------------------------
-\section{System Architecture and Deployment}
+\section{System Architecture, DevOps Pipeline \& Reproducibility}
+\label{sec:devops}
 
-Fig.~\ref{fig:arch} shows the deployed system, which has three separate
-environments: the local runtime, continuous integration (CI) and
-continuous delivery (CD).
+The research model is delivered as a multi-service web platform whose
+complete software delivery life cycle is automated. This section
+describes the architecture, the containers, the three GitHub Actions
+pipelines, the AWS EC2 deployment and the Ansible configuration
+management, and explains how every result in this paper can be
+reproduced. All code, configuration and the manuscript source are in one
+public repository.\footnote{\url{https://github.com/Hussain-231999/semester-research-devops}}
 
-\begin{figure*}[t]
+\subsection{Multi-technology architecture}
+Table~\ref{tab:services} lists the four services. The browser talks only
+to an Nginx container, which serves the compiled Angular application and
+forwards every \feat{/api/} request to the PHP backend. The PHP backend
+owns the business logic: user registration and login with signed JSON Web
+Tokens (JWT), the airline and airport catalog, input validation, and the
+prediction history stored in MySQL. For each prediction it calls the
+Python ML service over the internal Docker network. The ML service loads
+the trained artifact at start-up and is the only component that runs the
+model. Because the ML service and MySQL are attached only to a private
+bridge network (\feat{backend-net}), they cannot be reached from the
+browser-facing network (\feat{frontend-net}).
+
+\begin{table}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/architecture.png}
-\caption{System architecture. Left: the Angular frontend and Flask
-prediction API run in Docker Compose and the API loads the trained
-XGBoost artifact at start-up. Middle: the GitHub Actions CI workflow.
-Right: the CD workflow that publishes only the static Angular frontend
-to GitHub Pages.}
-\label{fig:arch}
-\end{figure*}
+\caption{Services of the deployed platform}
+\label{tab:services}
+\footnotesize
+\begin{tabular}{@{}p{1.45cm}p{2.4cm}p{3.6cm}@{}}
+\toprule
+Service & Technology & Responsibility \\
+\midrule
+frontend & Angular 18, Nginx 1.27 & UI; reverse proxy for \feat{/api} \\
+backend-php & PHP 8.3, Slim 4, Apache & REST API, JWT auth, catalog, validation, history \\
+ml-service & Python 3.12, Flask, Gunicorn, XGBoost & Inference with the trained artifact \\
+mysql & MySQL 8.4 & Users and prediction history \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\subsection{Model serving}
-The training script saves one artifact containing the fitted
-preprocessing pipeline, both trained models, their decision thresholds
-and the feature metadata. A Flask REST API loads this artifact at start-up
-and serves only the XGBoost model. It exposes three endpoints:
-\feat{GET /health} for health checks; \feat{GET /options}, which returns
-the airlines and airports known to the model; and \feat{POST /predict},
-which validates the inputs, computes the engineered features in the same
-way as during training, and returns the delay probability, the label and
-the decision threshold. Computing features in one shared definition
-avoids differences between training and serving.
+The PHP API exposes \feat{/api/health}, \feat{/api/auth/register},
+\feat{/api/auth/login}, \feat{/api/auth/me}, the catalog endpoints
+\feat{/api/catalog/\{overview, airlines, airports\}} with detail routes,
+and \feat{/api/predictions} for submitting a flight and reading the
+user's history. Before a request reaches the model, the backend checks
+that every field is in range and that the airline and airports are known,
+so invalid input is rejected with HTTP 422 and never reaches the ML
+service. Cross-origin resource sharing (CORS) is restricted to configured
+origins. The engineered features are computed inside the ML service with
+the same definitions as during training, which avoids training/serving
+skew.
 
-\subsection{User interfaces}
-An Angular~18 single-page application provides the prediction form.
-Every input is a dropdown filled from \feat{/options}, so users cannot
-enter airports or airlines the model has never seen. The result shows
-the delay risk together with the threshold. A second view, the dataset
-insights dashboard, presents 2015 delay rates by airline, airport and
-month. It reads a compact summary precomputed by a separate script
-(covered by a unit test), so it works even when the API is offline and
-the full CSV is never sent to browsers. The dashboard labels these values
-as historical associations, not causal effects. A Tkinter desktop app and
-a command-line predictor offer the same model locally.
+\subsection{Containers and orchestration}
+Each tier has its own Dockerfile and \feat{.dockerignore}. The PHP image
+uses a multi-stage build: dependencies are installed by Composer in a
+build stage and copied into a \feat{php:8.3-apache} runtime. The
+frontend image compiles Angular in a \feat{node:20} stage and serves the
+static bundle from \feat{nginx:alpine}. The ML image is based on
+\feat{python:3.12-slim}, runs as a non-root user and pins scikit-learn
+to the version used to save the model. A single \feat{compose.yaml}
+starts all four services with health checks and start-up ordering (MySQL
+and the ML service must be healthy before PHP starts). All configuration
+(database credentials, JWT secret, ML service URL, CORS origins) is read
+from a \feat{.env} file, documented in a committed \feat{.env.example};
+no secret is stored in the repository. Images are tagged with a semantic
+version (\feat{v1.0.<run>}) and \feat{latest}. The whole platform starts
+with one command: \feat{docker compose up -d --build}.
 
-\subsection{Containers}
-The backend image is built from \feat{python:3.11-slim} and contains
-only the API code, its dependencies and the model artifact, whose path is
-set by an environment variable. The frontend image is built from
-\feat{node:20-slim}. A Docker Compose file starts both services and maps
-ports 5000 (API) and 4200 (frontend).
+\subsection{Decoupled and combined CI/CD pipelines}
+Three GitHub Actions workflows implement the pipeline
+(Table~\ref{tab:pipelines}). The backend and frontend pipelines are
+path-filtered, so a change to one tier never triggers or fails the
+other. The third pipeline is a combined quality gate: it builds every
+image, starts the full stack with Docker Compose, waits for all health
+checks and runs two end-to-end (E2E) suites against it. A shell suite
+(\feat{curl} and \feat{jq}) checks 17 API behaviours, including
+registration, rejection of wrong passwords and invalid flights, a model
+prediction and its persistence. A Playwright suite drives a real browser
+through the user journey: catalog listing and details, registration,
+prediction and history. Deployment runs only after both suites pass and
+only for the \feat{main} branch; any failed assertion blocks it. Work is
+organised in \feat{feature/*} branches merged into \feat{develop} and
+then \feat{main}.
 
-\subsection{CI/CD pipeline}
-On every push or pull request to \feat{main}, the CI workflow installs
-the Python dependencies, compiles all Python sources, checks that the
-model artifact exists and contains a trained experiment, installs and
-builds the Angular production bundle, and builds both Docker images.
-When CI succeeds on \feat{main}, a separate CD workflow rebuilds the
-Angular bundle and publishes it to GitHub Pages.\footnote{\url{https://hussain-231999.github.io/DevOps-Lab-231999/}}
-GitHub Pages hosts only static files, so the public site shows the
-dashboard but needs a separately running API for predictions.
+\begin{table}[t]
+\centering
+\caption{GitHub Actions pipelines}
+\label{tab:pipelines}
+\footnotesize
+\begin{tabular}{@{}p{1.6cm}p{1.6cm}p{4.25cm}@{}}
+\toprule
+Workflow & Trigger & Stages \\
+\midrule
+backend-ci & \feat{backend-php/**} & Composer validate and install; \feat{php -l}; PHPStan (level 8); PHPUnit (23 tests); archive build \\
+frontend-ci & \feat{frontend/**} & \feat{npm ci}; ESLint with Angular template and accessibility rules; type check; Karma/Jasmine (18 tests); production build \\
+integration-e2e & push/PR to \feat{main}, \feat{develop} & Compose build and up; API E2E (17 checks); Playwright E2E; deploy to EC2; Ansible \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AWS EC2 deployment}
+The platform runs on an Amazon EC2 \feat{t3.small} instance (2 vCPU,
+2\,GiB memory, 20\,GB gp3 storage, Ubuntu 24.04 LTS) in the
+\feat{ap-southeast-2} region, with an Elastic IP address. Its security
+group allows inbound traffic only on port 22 (SSH, restricted to the
+administrator's address) and ports 80 and 443 (HTTP and HTTPS); the PHP,
+ML and MySQL ports are not exposed. The deploy job copies the release to
+the instance over SSH, writes the production \feat{.env} from encrypted
+GitHub secrets, builds the images and starts the stack with Docker
+Compose, then verifies the public site by re-running the API E2E suite
+against the public address. [Deployment metrics: total deploy time,
+image sizes and median \feat{/api/predictions} latency, to be taken from
+the first production run.]
+
+\subsection{Configuration management with Ansible}
+Ansible runs on the EC2 host and reaches every running container
+through the \feat{community.docker.docker} connection plugin, so no SSH
+server is needed inside the containers. The inventory lists the four
+containers. An idempotent playbook detects each container's package
+manager (\feat{apt} on Debian, \feat{apk} on Alpine, \feat{microdnf} on
+Oracle Linux), installs \feat{curl}, \feat{net-tools} and \feat{procps}
+only where they are missing, and verifies that they run. The deploy job
+runs the playbook twice; the second run reports no changes, which
+demonstrates idempotency.
+
+\subsection{Reproducing the results}
+The regression experiments are reproduced with
+\feat{ml-service/training/reproduce\_base\_paper.py}, which writes every
+metric in Table~\ref{tab:reg} to a JSON file, and the classifier
+with \feat{ml-service/training/train\_model.py}. Both use fixed random
+seeds (42). The 2015 dataset (592\,MB) exceeds GitHub's file size limit,
+so the repository contains a documented 1\% systematic sample with a
+data dictionary and the exact command that produced it; the full file is
+public. The software environment is fixed by \feat{composer.lock},
+\feat{package-lock.json}, the pinned Python requirements and the
+Dockerfiles.
 
 % ---------------------------------------------------------------------
 \section{Results}
@@ -598,7 +680,7 @@ Usable before departure & No & Yes \\
 Evaluation size & 570 samples & $\approx$1.16 million sampled flights \\
 Published numerical results & None & All metrics (script + JSON) \\
 Leakage measured & No & Yes, on identical rows and split \\
-Deployment & None & Flask API, Angular app, Docker, CI/CD \\
+Deployment & None & Angular, PHP, Python on AWS EC2; CI/CD, E2E, Ansible \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -626,18 +708,18 @@ random split. A time-based split (train on earlier months, test on later
 ones) would better reflect real use, and newer data would test whether
 the results still hold.
 
-\textbf{Deployment scope.} GitHub Pages hosts only the frontend, so the
-API must run locally or on a separate server. The frontend container
-runs the Angular development server, and CI does not yet run the unit
-tests or retrain the model.
+\textbf{Deployment scope.} The platform runs on a single EC2 instance
+without HTTPS certificates, load balancing or automatic scaling, and
+images are built on the instance rather than pulled from a registry. CI
+does not retrain the model.
 
 \textbf{Future work.} Promising pre-departure signals include weather
 \emph{forecasts} (not observed weather), scheduled airport congestion,
 and historical delay rates per route, airline and airport. Such rates
 must be computed from the training data only, otherwise they would
 introduce a new form of leakage. Other steps are a time-based
-evaluation, hosting the API on a cloud service, serving the frontend from a
-production web server, and adding tests and model checks to CI.
+evaluation, TLS termination, publishing versioned images to a container
+registry, and adding model-quality checks to CI.
 
 % ---------------------------------------------------------------------
 \section{Conclusion}
@@ -650,8 +732,8 @@ inputs lowered XGBoost $R^2$ from 0.947 to 0.054 and raised MAE from
 entirely from leaked information. Engineered schedule features did not
 improve the honest setting. A pre-departure XGBoost classifier reaches
 ROC-AUC 0.709 and F1 0.414, better than a Logistic Regression baseline,
-and is deployed as a containerised web application with automated
-CI/CD. Our main message is that the timing of every input should be
+and is deployed as a containerised multi-service web application on AWS
+with automated, test-gated CI/CD. Our main message is that the timing of every input should be
 checked and reported: a lower but honest score is more useful than a
 high score that cannot be achieved when the prediction is needed.
 
