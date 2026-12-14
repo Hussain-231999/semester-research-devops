@@ -1,0 +1,87 @@
+name: Backend CI (PHP)
+
+# Pipeline 1: runs only when the PHP backend changes.
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+    paths:
+      - "backend-php/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "backend-php/**"
+      - ".github/workflows/backend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend-php
+
+jobs:
+  build-test:
+    name: Lint, analyse, test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo, pdo_sqlite, pdo_mysql, curl, mbstring
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate composer.json and composer.lock
+        run: composer validate --strict --no-check-publish
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ hashFiles('backend-php/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Syntax check (php -l)
+        run: composer lint
+
+      - name: Static analysis (PHPStan level 8)
+        run: composer analyse
+
+      - name: Unit and integration tests (PHPUnit)
+        run: composer test
+
+      - name: Package production build
+        if: success()
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist --no-dev --optimize-autoloader
+          mkdir -p dist
+          tar czf dist/backend-php-${GITHUB_SHA::7}.tar.gz bin data public src vendor composer.json composer.lock
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-phpunit-report
+          path: backend-php/build/junit.xml
+          if-no-files-found: ignore
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-php-build
+          path: backend-php/dist/*.tar.gz
+          retention-days: 14
