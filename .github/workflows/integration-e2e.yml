@@ -175,7 +175,12 @@ jobs:
           docker compose build
           docker compose up -d --wait --wait-timeout 300 --remove-orphans
           docker compose ps
+          # Keep only the running version and :latest of our images.
+          VERSION=$(grep '^APP_VERSION=' .env | cut -d= -f2)
+          docker images --filter 'reference=flight-delay/*' --format '{{.Repository}}:{{.Tag}}' \
+            | grep -v -e ":${VERSION}\$" -e ':latest$' | xargs -r docker rmi || true
           docker image prune -f
+          docker images --filter 'reference=flight-delay/*'
           REMOTE
 
       - name: Verify the public site
