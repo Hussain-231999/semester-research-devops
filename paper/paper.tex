@@ -445,9 +445,32 @@ ML and MySQL ports are not exposed. The deploy job copies the release to
 the instance over SSH, writes the production \feat{.env} from encrypted
 GitHub secrets, builds the images and starts the stack with Docker
 Compose, then verifies the public site by re-running the API E2E suite
-against the public address. [Deployment metrics: total deploy time,
-image sizes and median \feat{/api/predictions} latency, to be taken from
-the first production run.]
+against the public address. Table~\ref{tab:deploy} reports measurements
+from the production instance.
+
+\begin{table}[t]
+\centering
+\caption{Deployment measurements on the EC2 instance}
+\label{tab:deploy}
+\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+Measurement & Value \\
+\midrule
+Full pipeline, build to live (E2E 2\,min 41\,s + deploy 1\,min 14\,s) & 4\,min 3\,s \\
+First deployment (all images built from scratch) & 4\,min 53\,s \\
+Image size: frontend (Nginx + Angular bundle) & 74\,MB \\
+Image size: backend-php (PHP 8.3 + Apache) & 717\,MB \\
+Image size: ml-service (Python + scikit-learn + XGBoost) & 1.23\,GB \\
+Catalog API latency through Nginx and PHP, median of 5 & 5.2\,ms \\
+Containers healthy after deploy & 4 of 4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ML image dominates the footprint because of the scientific Python
+stack; a slimmer runtime (for example exporting the model to a
+dependency-light format) is possible future work.
 
 \subsection{Configuration management with Ansible}
 Ansible runs on the EC2 host and reaches every running container

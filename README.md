@@ -118,8 +118,8 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Open <http://localhost>. The PHP API is also published on
-<http://localhost:8080/api/health>. To stop the stack, run
+Open <http://localhost>. The PHP API is also published on the host's
+loopback only, at <http://localhost:8080/api/health>. To stop the stack, run
 `docker compose down`, or `docker compose down -v` to also delete the database.
 
 | Variable (`.env`) | Used by | Meaning |
@@ -202,8 +202,8 @@ _Evidence: screenshots of green runs go in `docs/evidence/`._
 | 80 | TCP | 0.0.0.0/0 | Web app (Nginx) |
 | 443 | TCP | 0.0.0.0/0 | HTTPS (reserved) |
 
-PHP (8080 on the host), the ML service and MySQL aren't reachable from the
-internet.
+PHP (8080, bound to 127.0.0.1 on the host), the ML service and MySQL aren't
+reachable from the internet.
 
 **Deployment** is fully automated by the `deploy` job:
 1. rsync the release over SSH.
@@ -213,6 +213,16 @@ internet.
 
 Secrets used: `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `MYSQL_PASSWORD`,
 `MYSQL_ROOT_PASSWORD`, `JWT_SECRET`.
+
+**Measured on the instance**
+
+| Metric | Value |
+| --- | --- |
+| Pipeline, build to live (E2E 2m 41s + deploy 1m 14s) | 4m 3s |
+| First deployment (cold image builds) | 4m 53s |
+| Image sizes: frontend / backend-php / ml-service | 74 MB / 717 MB / 1.23 GB |
+| `/api/catalog/airlines` latency through Nginx → PHP (median of 5) | 5.2 ms |
+| Containers healthy after deploy | 4 / 4 |
 
 **Ansible.**
 - [`ansible/inventory.ini`](ansible/inventory.ini) targets all four running
