@@ -1,0 +1,8 @@
+vendor/
+.phpunit.cache/
+build/
+tests/
+.env
+*.md
+phpunit.xml
+phpstan.neon
