@@ -1,0 +1,720 @@
+% =====================================================================
+%  Leakage-aware, pre-departure flight delay prediction
+%  IEEE conference format (IEEEtran). Compile with pdfLaTeX (e.g. Overleaf):
+%  upload this file and the figures/ folder, then compile paper.tex.
+%
+%  Title options (the first is used below):
+%   1. Measuring Data Leakage in Flight Delay Prediction: A Reproducible,
+%      Pre-Departure Re-evaluation of an XGBoost Approach
+%   2. Too Good to Be Useful: Quantifying Post-Departure Leakage in
+%      XGBoost Flight Delay Prediction and Deploying an Honest Model
+%   3. From Leaky Regression to Deployable Classification: Leakage-Aware
+%      Pre-Departure Flight Delay Prediction with an MLOps Pipeline
+%
+%  Placeholders to fill in: [University], [Department], [Supervisor],
+%  [City, Country], [email]. Search for "[" to find them, together with
+%  the [CITATION NEEDED: ...] markers.
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\feat}[1]{\texttt{\small #1}}
+
+\begin{document}
+
+\title{Measuring Data Leakage in Flight Delay Prediction:\\
+A Reproducible, Pre-Departure Re-evaluation\\ of an XGBoost Approach}
+
+\author{
+\IEEEauthorblockN{Hussain Abdullah}
+\IEEEauthorblockA{Reg.\ No.\ 231999, BSSE-F23-A\\
+[Department]\\
+[University]\\
+[City, Country]\\
+[email]}
+\and
+\IEEEauthorblockN{[Supervisor Name]}
+\IEEEauthorblockA{\textit{Supervisor}\\
+[Department]\\
+[University]\\
+[City, Country]\\
+[email]}
+}
+
+\maketitle
+
+% ---------------------------------------------------------------------
+\begin{abstract}
+Flight delay predictions are useful mainly before departure, when
+passengers and airlines can still act on them. We re-examine a published
+study that predicts arrival delay on the 2015 U.S. Bureau of
+Transportation Statistics (BTS) dataset with Linear Regression and
+XGBoost. Its 19 input features include values recorded only after
+take-off, such as departure delay, taxi-out time and air time. This is
+\emph{data leakage}: the model is given information that would not exist
+at prediction time. The study also reports using only 570 samples and
+publishes no numerical results. We reproduce its method on about 1.16
+million sampled flights and then repeat the identical experiment (same
+rows, same 80/20 split, same models) with only pre-departure inputs.
+With leakage, XGBoost reaches $R^2=0.947$ (MAE 4.94\,min). Without it,
+$R^2$ falls to 0.054 and MAE rises to 20.30\,min, showing that almost all
+of the apparent accuracy comes from post-departure data. Adding
+engineered schedule features (departure hour, peak and red-eye flags,
+scheduled speed, route) does not help ($R^2=0.051$), which we report as
+a negative result. We then train a pre-departure classifier for delays of
+15 minutes or more. XGBoost reaches ROC-AUC 0.709 and F1 0.414, compared
+with 0.641 and 0.363 for a Logistic Regression baseline. The model is
+deployed through a Flask API and an Angular web application, packaged
+with Docker and built by a GitHub Actions CI/CD pipeline. Our
+contribution is improved validity and reproducibility, not higher raw
+accuracy.
+\end{abstract}
+
+\begin{IEEEkeywords}
+flight delay prediction, data leakage, XGBoost, reproducibility,
+pre-departure prediction, MLOps, CI/CD
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------
+\section{Introduction}
+
+Flight delays are costly for airlines, passengers and the wider economy.
+A study for the U.S. Federal Aviation Administration estimated the total
+cost of U.S. flight delays in 2007 at about \$32.9 billion~\cite{ball2010}.
+In the 2015 BTS on-time data used in this paper, 18.6\% of completed
+flights arrived at least 15 minutes late~\cite{bts,kaggle2015}.
+
+Machine learning (ML) is widely applied to this problem. A prediction is
+most valuable \emph{before departure}: a passenger can rebook, an airline
+can adjust crews and gates, and an airport can plan resources. A model
+that needs to know how late a flight departed cannot help with any of
+these decisions, because by then the delay has already happened.
+
+This creates a common pitfall. Public flight datasets contain columns
+recorded during and after the flight, such as the actual departure time,
+departure delay, taxi-out time and air time. If such columns are used as
+inputs, the model learns from information that is not available when the
+prediction is needed. This is called \emph{data leakage}: information
+about the answer ``leaks'' into the inputs, so test scores look excellent
+but cannot be achieved in real use~\cite{kaufman2012,kapoor2023}.
+
+Our base paper~\cite{suryateja2019} predicts arrival delay with Linear
+Regression and XGBoost~\cite{chen2016} on the 2015 BTS dataset, using 19
+features that include several post-departure values. It reports using
+570 samples and gives no numerical results. In this work we reproduce its
+method at scale, measure the effect of the leaked inputs, and build and
+deploy a model that uses only information known before departure.
+
+Our contributions are:
+\begin{itemize}
+  \item \textbf{A quantified leakage test.} On identical rows and an
+  identical split, removing only the post-departure inputs lowers
+  XGBoost $R^2$ from 0.947 to 0.054 and raises MAE from 4.94 to
+  20.30~minutes.
+  \item \textbf{A much larger evaluation.} About 1.16 million sampled
+  flights instead of 570, roughly 2,000 times more data.
+  \item \textbf{Reproducible results.} One script produces every
+  regression number and writes it to a JSON file.
+  \item \textbf{An honest negative result.} Engineered schedule features
+  do not improve pre-departure regression.
+  \item \textbf{A deployable pre-departure classifier} (ROC-AUC 0.709,
+  versus 0.641 for a Logistic Regression baseline), served by a Flask API
+  and an Angular web app with Docker and a GitHub Actions CI/CD pipeline.
+\end{itemize}
+
+We stress that the contribution is \emph{improved validity, not higher
+accuracy}. Our scores are much lower than those of the leaky setup
+because they reflect the information a real system would have.
+
+% ---------------------------------------------------------------------
+\section{Related Work}
+
+\subsection{The base paper}
+Surya Teja \emph{et al.}~\cite{suryateja2019} frame flight delay as a
+regression problem on the 2015 BTS data (via Kaggle), compare Linear
+Regression with an XGBoost regressor, use an 80/20 train/test split, and
+name mean absolute error (MAE) as the metric. Section~\ref{sec:base}
+analyses this work in detail.
+
+\subsection{Hybrid deep learning and tree ensembles}
+Jha \emph{et al.}~\cite{jha2024} study 27 months of BTS data (January
+2018 to March 2020) for U.S. airlines. They sample 2,000 flights per
+month (54,000 records, 37 features; 40,500 for training and 13,500 for
+testing) and treat departure delay, arrival delay and total delay as
+classification tasks. Their hybrid model trains a fully connected neural
+network (FCNN) and passes its penultimate-layer activations to a random
+forest. They report accuracies above 90\% for several tasks; for
+arrival delay, XGBoost reaches 94.38\% accuracy and the FCNN plus random
+forest 93.4\%. Their paper does not list which of the 37 features are
+known before departure, so it cannot be determined whether those scores
+reflect a pre-departure setting. This illustrates why feature timing
+should be reported explicitly.
+
+\subsection{Other delay prediction work}
+Rebollo and Balakrishnan~\cite{rebollo2014} predict U.S. air-traffic
+departure delays with random forests using temporal and spatial network
+delay variables; for a two-hour forecast horizon, their mean test error
+was 19\% when classifying delays as above or below 60 minutes, as
+summarised in~\cite{jha2024}. Defining the forecast horizon makes clear
+what is known when the prediction is made, the principle we apply here. Broader surveys of the field
+exist [CITATION NEEDED: survey of ML-based flight delay prediction].
+
+\subsection{Data leakage in machine learning}
+Kaufman \emph{et al.}~\cite{kaufman2012} define leakage as the use of
+information in model training that would not be legitimately available
+at prediction time, and show that it produces over-optimistic results.
+Kapoor and Narayanan~\cite{kapoor2023} found leakage across many
+published ML-based scientific studies and identify ``features not
+legitimately available'' at prediction time as a main cause. The
+post-departure inputs in our base paper fall into this category.
+
+% ---------------------------------------------------------------------
+\section{Base Paper Analysis}
+\label{sec:base}
+
+The base paper~\cite{suryateja2019} uses the 2015 BTS dataset and
+describes 19 features in five groups: flight information (day, month,
+year, airline, flight number, tail number); origin and destination; the
+departure (scheduled departure, departure time, departure delay, taxi);
+the journey (air time, distance); and the arrival (scheduled arrival,
+arrival time, arrival delay). The target is arrival delay. Missing values
+are imputed, categorical values are encoded, and the data is split 80/20.
+
+We identify two main weaknesses.
+
+\textbf{(1) Data leakage.} Departure time, departure delay, taxi-out,
+wheels-off, air time and arrival time are all recorded after the
+aircraft leaves the gate. Arrival delay is, to a close approximation, the
+departure delay plus any change in taxi and flight time. A model given
+these inputs is mostly performing arithmetic on known quantities, not
+forecasting. The resulting model cannot be used before departure.
+
+\textbf{(2) Small, unverifiable evaluation.} Although the paper describes
+the dataset as containing over three million examples, it states that
+``all the 570 samples'' were used, with 456 for training and 114 for
+testing. It names MAE as its metric but reports no MAE value and no
+results table, so its performance cannot be checked or compared. We also
+note internal inconsistencies: some dataset screenshots show the year
+2013 and a figure is titled ``April--October 2013'', and the conclusion
+refers to disease outcomes and the cancer domain, which are unrelated to
+flight delay.
+
+Because the paper publishes neither its exact preprocessing nor any
+numbers, \emph{we reproduce its method, not its numbers}. Our 19-feature
+set is our mapping of its described feature groups onto the columns of
+the 2015 BTS file (Table~\ref{tab:features}).
+
+% ---------------------------------------------------------------------
+\section{Dataset}
+
+We use the 2015 U.S. Department of Transportation BTS on-time
+performance data for domestic flights~\cite{bts}, distributed on Kaggle
+as \feat{flights.csv}~\cite{kaggle2015}. It contains 5,819,079 flights
+and 31 columns. Of these, 5,714,008 flights were completed, 89,884 were
+cancelled and 15,187 were diverted. Among completed flights, 1,063,439
+(18.6\%) arrived at least 15 minutes late, and the average arrival delay
+was 4.41 minutes. In the October 2015 rows, airports are coded with
+numeric identifiers instead of three-letter IATA codes; we keep these
+rows for training, and the web application lists only IATA codes.
+
+The file is read in chunks of 500,000 rows, and 20\% of each chunk is
+sampled at random (\feat{random\_state=42}), giving about 1.16 million
+flights. For regression, rows without a recorded arrival delay (the
+cancelled and diverted flights) are removed. For classification,
+cancelled and diverted flights are removed explicitly. The class balance
+is therefore about 18.6\% delayed and 81.4\% on time.
+
+\begin{table}[t]
+\caption{Feature availability in the 19-feature base-paper set}
+\label{tab:features}
+\centering
+\small
+\begin{tabular}{@{}l c@{}}
+\toprule
+Feature & Known before departure? \\
+\midrule
+\feat{YEAR}, \feat{MONTH}, \feat{DAY}, \feat{DAY\_OF\_WEEK} & Yes \\
+\feat{AIRLINE}, \feat{FLIGHT\_NUMBER}, \feat{TAIL\_NUMBER} & Yes \\
+\feat{ORIGIN\_AIRPORT}, \feat{DESTINATION\_AIRPORT} & Yes \\
+\feat{SCHEDULED\_DEPARTURE}, \feat{SCHEDULED\_ARRIVAL} & Yes \\
+\feat{SCHEDULED\_TIME}, \feat{DISTANCE} & Yes \\
+\midrule
+\feat{DEPARTURE\_TIME} & \textbf{No} \\
+\feat{DEPARTURE\_DELAY} & \textbf{No} \\
+\feat{TAXI\_OUT} & \textbf{No} \\
+\feat{WHEELS\_OFF} & \textbf{No} \\
+\feat{AIR\_TIME} & \textbf{No} \\
+\feat{ARRIVAL\_TIME} & \textbf{No} \\
+\midrule
+\feat{ARRIVAL\_DELAY} (target) & No \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Methodology}
+
+All experiments use Python with scikit-learn~\cite{pedregosa2011} and
+the XGBoost library~\cite{chen2016}.
+
+\subsection{Preprocessing}
+Numeric features are imputed with the median and standardised.
+Categorical features are imputed with the most frequent value and
+one-hot encoded; categories seen fewer than 20 times in training are
+grouped together, and unseen categories at test time are ignored. All
+preprocessing is fitted on the training data only.
+
+\subsection{Experiment 1a: Reproducing the base paper}
+The target is \feat{ARRIVAL\_DELAY} in minutes. The inputs are the 19
+features in Table~\ref{tab:features}. The data is split 80/20 at random
+(\feat{random\_state=42}). We train Linear Regression and an XGBoost
+regressor (100 trees, maximum depth 6, learning rate 0.1, row and column
+subsampling 0.8, histogram tree method). We report MAE, root mean squared
+error (RMSE) and the coefficient of determination $R^2$.
+
+\subsection{Experiment 1b: Leakage test}
+We repeat Experiment~1a with the six post-departure features removed,
+leaving the 13 \emph{strict pre-departure} features in the upper part of
+Table~\ref{tab:features}. The rows, split, models, hyperparameters and
+metrics are identical, so any change in performance is caused only by the
+removed inputs.
+
+\subsection{Experiment 1c: Engineered pre-departure features}
+We add five features derived only from the schedule: the scheduled
+departure hour; \feat{IS\_PEAK\_HOURS} (hours 6--8 and 16--20);
+\feat{IS\_RED\_EYE} (hours 23--4); \feat{SCHEDULED\_SPEED} (distance
+divided by scheduled time); and \feat{ROUTE} (origin and destination
+joined). Again, everything else is unchanged.
+
+\subsection{Experiment 2: Pre-departure delay classifier}
+For deployment we use a classification target that is easier to act on:
+a flight is \emph{delayed} if \feat{ARRIVAL\_DELAY} $\geq 15$ minutes.
+The inputs are \feat{MONTH}, \feat{DAY}, \feat{DAY\_OF\_WEEK},
+\feat{AIRLINE}, \feat{ORIGIN\_AIRPORT}, \feat{DESTINATION\_AIRPORT},
+\feat{SCHEDULED\_TIME}, \feat{DISTANCE} and the five engineered features.
+\feat{DEPARTURE\_DELAY} and all other post-departure values are
+excluded. Year, flight number and tail number are not used, since a user
+of the web app would not typically know the tail number in advance.
+
+The data is split 80/20 with stratification by class. Of the training
+set, 10\% is held out as a validation set and the models are fitted on
+the remaining 90\%. Class imbalance is handled with
+\feat{class\_weight='balanced'} for Logistic Regression and with
+\feat{scale\_pos\_weight} (the ratio of negative to positive training
+examples) for XGBoost. The XGBoost classifier uses 300 trees, maximum
+depth 7, learning rate 0.08, row and column subsampling 0.8 and the
+histogram method.
+
+Each model outputs a probability of delay. Instead of the default
+threshold of 0.5, we choose the threshold that maximises F1 on the
+validation set and then apply it unchanged to the test set. We report
+accuracy, precision, recall, F1, ROC-AUC and the area under the
+precision--recall curve (PR-AUC, computed as average precision).
+
+With an 18.6\% positive rate, a model that always predicts ``on time''
+scores about 81\% accuracy while detecting no delays. Accuracy is
+therefore not a useful headline metric; we focus on ROC-AUC, PR-AUC and
+F1, as recommended for imbalanced problems~\cite{saito2015}. The
+classification results answer a different question from the regression
+results and are never compared with MAE or $R^2$.
+
+% ---------------------------------------------------------------------
+\section{System Architecture and Deployment}
+
+Fig.~\ref{fig:arch} shows the deployed system, which has three separate
+environments: the local runtime, continuous integration (CI) and
+continuous delivery (CD).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/architecture.png}
+\caption{System architecture. Left: the Angular frontend and Flask
+prediction API run in Docker Compose and the API loads the trained
+XGBoost artifact at start-up. Middle: the GitHub Actions CI workflow.
+Right: the CD workflow that publishes only the static Angular frontend
+to GitHub Pages.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Model serving}
+The training script saves one artifact containing the fitted
+preprocessing pipeline, both trained models, their decision thresholds
+and the feature metadata. A Flask REST API loads this artifact at start-up
+and serves only the XGBoost model. It exposes three endpoints:
+\feat{GET /health} for health checks; \feat{GET /options}, which returns
+the airlines and airports known to the model; and \feat{POST /predict},
+which validates the inputs, computes the engineered features in the same
+way as during training, and returns the delay probability, the label and
+the decision threshold. Computing features in one shared definition
+avoids differences between training and serving.
+
+\subsection{User interfaces}
+An Angular~18 single-page application provides the prediction form.
+Every input is a dropdown filled from \feat{/options}, so users cannot
+enter airports or airlines the model has never seen. The result shows
+the delay risk together with the threshold. A second view, the dataset
+insights dashboard, presents 2015 delay rates by airline, airport and
+month. It reads a compact summary precomputed by a separate script
+(covered by a unit test), so it works even when the API is offline and
+the full CSV is never sent to browsers. The dashboard labels these values
+as historical associations, not causal effects. A Tkinter desktop app and
+a command-line predictor offer the same model locally.
+
+\subsection{Containers}
+The backend image is built from \feat{python:3.11-slim} and contains
+only the API code, its dependencies and the model artifact, whose path is
+set by an environment variable. The frontend image is built from
+\feat{node:20-slim}. A Docker Compose file starts both services and maps
+ports 5000 (API) and 4200 (frontend).
+
+\subsection{CI/CD pipeline}
+On every push or pull request to \feat{main}, the CI workflow installs
+the Python dependencies, compiles all Python sources, checks that the
+model artifact exists and contains a trained experiment, installs and
+builds the Angular production bundle, and builds both Docker images.
+When CI succeeds on \feat{main}, a separate CD workflow rebuilds the
+Angular bundle and publishes it to GitHub Pages.\footnote{\url{https://hussain-231999.github.io/DevOps-Lab-231999/}}
+GitHub Pages hosts only static files, so the public site shows the
+dashboard but needs a separately running API for predictions.
+
+% ---------------------------------------------------------------------
+\section{Results}
+
+\subsection{Regression: reproduction, leakage and engineered features}
+
+Table~\ref{tab:reg} and Fig.~\ref{fig:r2} report the regression results.
+All rows use the same sampled flights and the same split.
+
+\begin{table}[t]
+\caption{Arrival-delay regression on identical rows and split}
+\label{tab:reg}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l l r r r@{}}
+\toprule
+Feature set & Model & MAE & RMSE & $R^2$ \\
+ & & (min) & (min) & \\
+\midrule
+\multirow{2}{*}{Base paper (leaky)} & LR & 2.7081 & 4.9604 & 0.9840 \\
+ & XGBoost & 4.9379 & 8.9955 & 0.9473 \\
+\midrule
+\multirow{2}{*}{Strict pre-departure} & LR & 20.8741 & 38.7079 & 0.0248 \\
+ & XGBoost & 20.2981 & 38.1269 & 0.0539 \\
+\midrule
+\multirow{2}{*}{\shortstack[l]{Strict pre-dep.\\ + engineered}} & LR & 20.9305 & 38.7412 & 0.0232 \\
+ & XGBoost & 20.3246 & 38.1767 & 0.0514 \\
+\bottomrule
+\end{tabular}
+\\[2pt]
+\footnotesize LR = Linear Regression.
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=\columnwidth,
+  height=5.2cm,
+  bar width=11pt,
+  ymin=0, ymax=1.1,
+  ylabel={$R^2$ (test set)},
+  symbolic x coords={Leaky,Strict,Strict+Eng},
+  xticklabels={Base paper (leaky),Strict pre-dep.,Strict + engineered},
+  xtick=data,
+  x tick label style={font=\footnotesize},
+  nodes near coords,
+  nodes near coords style={font=\scriptsize},
+  every node near coord/.append style={/pgf/number format/fixed,
+    /pgf/number format/precision=3},
+  enlarge x limits=0.25,
+  legend style={at={(0.97,0.95)},anchor=north east,font=\footnotesize},
+  ymajorgrids=true,
+  grid style={gray!25},
+]
+\addplot[fill=gray!45, draw=black] coordinates
+  {(Leaky,0.9840) (Strict,0.0248) (Strict+Eng,0.0232)};
+\addplot[fill=blue!55, draw=black] coordinates
+  {(Leaky,0.9473) (Strict,0.0539) (Strict+Eng,0.0514)};
+\legend{Linear Regression, XGBoost}
+\end{axis}
+\end{tikzpicture}
+\caption{Test-set $R^2$ for arrival-delay regression. Removing only the
+six post-departure inputs removes almost all explained variance.}
+\label{fig:r2}
+\end{figure}
+
+\textbf{Leakage is confirmed and quantified.} With the base paper's
+features, both models appear highly accurate: XGBoost has an MAE of
+4.94~minutes and $R^2=0.947$, and Linear Regression does even better.
+Removing the six post-departure features, with nothing else changed,
+lowers XGBoost $R^2$ to 0.054 and raises its MAE to 20.30~minutes,
+about four times larger. More than 94\% of the variance that the leaky
+model explains is no longer explained once the leaked inputs are gone.
+
+\textbf{Pre-departure regression is hard.} With strict inputs, XGBoost
+is slightly better than Linear Regression (MAE 20.30 vs 20.87~min;
+$R^2$ 0.054 vs 0.025), but both explain only a small share of the
+variation in delay minutes.
+
+\textbf{Engineered features do not help.} Adding the five schedule
+features changes XGBoost $R^2$ from 0.0539 to 0.0514 and Linear
+Regression $R^2$ from 0.0248 to 0.0232: slightly worse in both cases.
+
+\subsection{Classification: the deployed model}
+
+Table~\ref{tab:clf} reports the pre-departure classifiers on the
+stratified test set, each using its validation-selected threshold.
+
+\begin{table}[t]
+\caption{Pre-departure classification (delay $\geq$ 15\,min), test set}
+\label{tab:clf}
+\centering
+\small
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}l c c c c c c c@{}}
+\toprule
+Model & Thr. & Acc. & Prec. & Rec. & F1 & ROC & PR \\
+ & & & & & & AUC & AUC \\
+\midrule
+Log.\ Reg. & 0.478 & 0.5644 & 0.2495 & 0.6654 & 0.3629 & 0.6406 & 0.2762 \\
+XGBoost & 0.539 & \textbf{0.7057} & \textbf{0.3294} & 0.5584 & \textbf{0.4144} & \textbf{0.7090} & \textbf{0.3751} \\
+\bottomrule
+\end{tabular}
+\\[2pt]
+\footnotesize Thr.\ = F1-optimal threshold chosen on the validation set.
+\end{table}
+
+XGBoost is better than the Logistic Regression baseline on every
+threshold-independent metric: ROC-AUC 0.709 vs 0.641 and PR-AUC 0.375
+vs 0.276. At its chosen threshold it also has higher F1 (0.414 vs 0.363)
+and precision (0.329 vs 0.250). Logistic Regression has higher recall
+(0.665 vs 0.558) because its threshold flags many more flights, at the
+cost of many false alarms. Neither model's accuracy exceeds the roughly
+81\% of the trivial ``always on time'' rule, which confirms that accuracy
+is not a suitable headline metric here.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/roc_pr_curves.pdf}
+\caption{ROC (a) and precision--recall (b) curves of the pre-departure
+classifiers on the test set (228,535 flights, 18.65\% delayed). Dots mark
+each model's validation-selected decision threshold. The dotted lines show
+a random classifier; in (b) its precision equals the delayed share.}
+\label{fig:curves}
+\end{figure*}
+
+Fig.~\ref{fig:curves} shows the full curves. The XGBoost ROC curve lies
+above the Logistic Regression curve at every false-positive rate, so its
+advantage does not depend on the chosen threshold. At its operating
+point XGBoost detects 56\% of delayed flights at a false-positive rate
+of about 0.26, while Logistic Regression reaches 67\% recall only at a
+false-positive rate of about 0.46. The precision--recall curve shows the
+same pattern: XGBoost keeps a clearly higher precision at every recall
+level, and precision rises above 0.5 for the small share of flights the
+model ranks as highest risk. Both curves approach the random baseline as
+recall nears 1, because flagging almost every flight means flagging
+mostly on-time ones.
+
+% ---------------------------------------------------------------------
+\section{Discussion}
+
+\subsection{Why leakage inflates scores}
+Arrival delay is largely determined by departure delay: a flight that
+leaves 40 minutes late usually arrives about 40 minutes late, adjusted by
+taxi and flight time. The leaky feature set contains departure delay,
+taxi-out time and air time, as well as the actual departure and arrival
+times. From these, the target is close to a direct calculation. The high
+$R^2$ therefore measures how well the model can reconstruct a known
+quantity, not how well it can forecast.
+
+\subsection{Linear Regression beats XGBoost under leakage}
+In the leaky setup, Linear Regression outperforms XGBoost ($R^2$ 0.984
+vs 0.947; MAE 2.71 vs 4.94~min). This is unusual for tabular data, where
+gradient-boosted trees are usually stronger. A likely explanation is that
+arrival delay is close to a linear function of departure delay and the
+actual times. A linear model fits such a relation directly, while a tree
+ensemble with 100 trees of depth 6 approximates it with steps. This is
+further evidence that leakage turns the task into a near-trivial one.
+Under the strict setting, where no such shortcut exists, XGBoost is again
+the better model.
+
+\subsection{The negative engineered-feature result}
+The engineered features add no information the models did not already
+have. The departure hour and the peak and red-eye flags are simple
+functions of \feat{SCHEDULED\_DEPARTURE}; scheduled speed is a ratio of
+\feat{DISTANCE} and \feat{SCHEDULED\_TIME}; and the route is the
+combination of the two airport columns. Trees can already learn these
+relations, and Linear Regression gains little from them. \feat{ROUTE}
+also has many distinct values, so one-hot encoding adds many sparse
+columns with few examples each, which adds noise rather than signal. We
+report this result because negative results help others avoid repeating
+the same work. In the classifier the same features are still used: they
+make the API inputs easy to explain (hour instead of an HHMM time) and
+keep training and serving consistent.
+
+\subsection{What ROC-AUC 0.709 means in practice}
+A ROC-AUC of 0.709 means that, for a randomly chosen delayed flight and
+a randomly chosen on-time flight, the model gives the delayed flight a
+higher risk score about 71\% of the time (50\% would be random). The
+PR-AUC of 0.375 is about twice the 0.186 that a random ranking would
+achieve. At the chosen threshold, about one in three flagged flights is
+actually delayed, compared with fewer than one in five at random, and
+about 56\% of delayed flights are caught. The model is therefore useful
+as a risk indicator (for example, to suggest extra connection time) but
+not as a certain forecast. This modest level is the realistic result
+when only schedule information is available.
+
+% ---------------------------------------------------------------------
+\section{Comparison with the Base Paper}
+
+Table~\ref{tab:compare} summarises the differences.
+
+\begin{table}[t]
+\caption{Comparison with the base paper}
+\label{tab:compare}
+\centering
+\small
+\begin{tabular}{@{}p{0.38\columnwidth} p{0.22\columnwidth} p{0.30\columnwidth}@{}}
+\toprule
+ & Base paper~\cite{suryateja2019} & This work \\
+\midrule
+Uses post-departure data & Yes & No \\
+Usable before departure & No & Yes \\
+Evaluation size & 570 samples & $\approx$1.16 million sampled flights \\
+Published numerical results & None & All metrics (script + JSON) \\
+Leakage measured & No & Yes, on identical rows and split \\
+Deployment & None & Flask API, Angular app, Docker, CI/CD \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The base paper's XGBoost setup, as we reproduce it, gives $R^2=0.947$;
+our deployable regression setting gives 0.054. This is not a loss of
+model quality. It shows the gap between a score that depends on knowing
+the departure delay and a score that is achievable before departure.
+
+% ---------------------------------------------------------------------
+\section{Limitations and Future Work}
+
+\textbf{No exact numerical match.} The base paper publishes neither its
+exact preprocessing nor any results, and its feature list is described
+in groups. Our reproduction follows its method; exact agreement with its
+(unreported) numbers is not possible.
+
+\textbf{Low explanatory power.} Schedule data alone explains only about
+5\% of the variance in delay minutes, and the classifier reaches a
+moderate ROC-AUC. Many delay causes, such as weather, congestion and
+late-arriving aircraft, are not in the inputs.
+
+\textbf{Single year and random split.} We use only 2015 data and a
+random split. A time-based split (train on earlier months, test on later
+ones) would better reflect real use, and newer data would test whether
+the results still hold.
+
+\textbf{Deployment scope.} GitHub Pages hosts only the frontend, so the
+API must run locally or on a separate server. The frontend container
+runs the Angular development server, and CI does not yet run the unit
+tests or retrain the model.
+
+\textbf{Future work.} Promising pre-departure signals include weather
+\emph{forecasts} (not observed weather), scheduled airport congestion,
+and historical delay rates per route, airline and airport. Such rates
+must be computed from the training data only, otherwise they would
+introduce a new form of leakage. Other steps are a time-based
+evaluation, hosting the API on a cloud service, serving the frontend from a
+production web server, and adding tests and model checks to CI.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+
+We re-examined an XGBoost flight delay study whose inputs include
+information that exists only after take-off. Reproducing its method on
+about 1.16 million flights and then removing only the post-departure
+inputs lowered XGBoost $R^2$ from 0.947 to 0.054 and raised MAE from
+4.94 to 20.30 minutes. This shows that the apparent accuracy comes almost
+entirely from leaked information. Engineered schedule features did not
+improve the honest setting. A pre-departure XGBoost classifier reaches
+ROC-AUC 0.709 and F1 0.414, better than a Logistic Regression baseline,
+and is deployed as a containerised web application with automated
+CI/CD. Our main message is that the timing of every input should be
+checked and reported: a lower but honest score is more useful than a
+high score that cannot be achieved when the prediction is needed.
+
+% ---------------------------------------------------------------------
+\begin{thebibliography}{10}
+
+\bibitem{suryateja2019}
+K.~P. Surya~Teja, V.~Reddy, and S.~Subhani, ``Flight delay prediction
+using machine learning algorithm XGBoost,'' \emph{J. Adv. Res. Dyn.
+Control Syst.}, vol.~11, no.~5, pp.~379--388, 2019.
+
+\bibitem{jha2024}
+R.~K. Jha, S.~B. Jha, V.~Pandey, and R.~F. Babiceanu, ``Flight delay
+prediction using hybrid machine learning approach: A case study of major
+airlines in the United States,'' \emph{arXiv preprint arXiv:2409.00607},
+2024.
+
+\bibitem{chen2016}
+T.~Chen and C.~Guestrin, ``XGBoost: A scalable tree boosting system,''
+in \emph{Proc. 22nd ACM SIGKDD Int. Conf. Knowledge Discovery and Data
+Mining}, 2016, pp.~785--794.
+
+\bibitem{kaufman2012}
+S.~Kaufman, S.~Rosset, C.~Perlich, and O.~Stitelman, ``Leakage in data
+mining: Formulation, detection, and avoidance,'' \emph{ACM Trans. Knowl.
+Discov. Data}, vol.~6, no.~4, Art.~15, 2012.
+
+\bibitem{kapoor2023}
+S.~Kapoor and A.~Narayanan, ``Leakage and the reproducibility crisis in
+machine-learning-based science,'' \emph{Patterns}, vol.~4, no.~9,
+Art.~100804, 2023.
+
+\bibitem{ball2010}
+M.~Ball \emph{et al.}, ``Total delay impact study: A comprehensive
+assessment of the costs and impacts of flight delay in the United
+States,'' NEXTOR, Final Report for the U.S. Federal Aviation
+Administration, 2010.
+
+\bibitem{rebollo2014}
+J.~J. Rebollo and H.~Balakrishnan, ``Characterization and prediction of
+air traffic delays,'' \emph{Transp. Res. Part C: Emerg. Technol.},
+vol.~44, pp.~231--241, 2014.
+
+\bibitem{saito2015}
+T.~Saito and M.~Rehmsmeier, ``The precision-recall plot is more
+informative than the ROC plot when evaluating binary classifiers on
+imbalanced datasets,'' \emph{PLoS ONE}, vol.~10, no.~3, Art.~e0118432,
+2015.
+
+\bibitem{pedregosa2011}
+F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in
+Python,'' \emph{J. Mach. Learn. Res.}, vol.~12, pp.~2825--2830, 2011.
+
+\bibitem{bts}
+U.S. Department of Transportation, Bureau of Transportation Statistics,
+``Airline on-time performance data.'' [Online]. Available:
+\url{https://www.transtats.bts.gov/}
+
+\bibitem{kaggle2015}
+U.S. Department of Transportation, ``2015 flight delays and
+cancellations,'' Kaggle dataset. [Online]. Available:
+\url{https://www.kaggle.com/datasets/usdot/flight-delays}
+
+\end{thebibliography}
+
+\end{document}

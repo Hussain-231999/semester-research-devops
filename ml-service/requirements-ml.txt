@@ -1,0 +1,7 @@
+# Research / training dependencies.
+# scikit-learn is pinned to the version the model artifact was pickled with.
+numpy
+pandas
+scikit-learn==1.9.1
+xgboost>=2.0,<4
+matplotlib

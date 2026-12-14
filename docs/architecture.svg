@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1320" viewBox="0 0 1920 1320" role="img" aria-labelledby="title description">
+  <title id="title">Flight Delay Prediction - System Architecture</title>
+  <desc id="description">Local Angular and Flask services run in Docker Compose with a trained XGBoost model. GitHub Actions checks Python, builds Angular, and builds both container images. Successful CI on main triggers a separate GitHub Pages workflow that publishes only the static Angular frontend, not Flask.</desc>
+  <defs>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2878C8"/>
+    </marker>
+    <marker id="arrow-purple" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7357C8"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#18856B"/>
+    </marker>
+    <marker id="arrow-gray" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #17243A; }
+      .title { font-size: 34px; font-weight: 750; letter-spacing: -0.5px; }
+      .subtitle { font-size: 16px; fill: #5B6980; }
+      .panel { fill: #FFFFFF; stroke: #DCE4EF; stroke-width: 1.5; }
+      .panel-title { font-size: 18px; font-weight: 700; }
+      .eyebrow { font-size: 11px; font-weight: 750; letter-spacing: 1.2px; }
+      .node-title { font-size: 17px; font-weight: 700; }
+      .body { font-size: 13px; fill: #42516A; }
+      .small { font-size: 11.5px; fill: #53627A; }
+      .mono { font-family: Consolas, "Courier New", monospace; font-size: 11px; fill: #42516A; }
+      .step-number { font-size: 13px; font-weight: 800; fill: #FFFFFF; text-anchor: middle; }
+    </style>
+  </defs>
+
+  <rect width="1920" height="1320" fill="#F5F7FB"/>
+  <text class="title" x="60" y="68">Flight Delay Prediction | System Architecture</text>
+  <text class="subtitle" x="60" y="101">Angular frontend + Flask prediction API + trained XGBoost model | Local runtime, CI, and static-site CD are separate environments</text>
+  <rect x="1620" y="42" width="240" height="36" rx="18" fill="#E8EEF8"/>
+  <text x="1740" y="65" text-anchor="middle" font-size="12" font-weight="700" fill="#405575">LAB 13 ARCHITECTURE</text>
+
+  <!-- Local runtime panel -->
+  <rect class="panel" x="60" y="150" width="550" height="1080" rx="18"/>
+  <rect x="60" y="150" width="550" height="7" rx="4" fill="#2878C8"/>
+  <text class="eyebrow" x="90" y="190" fill="#2878C8">01 / LOCAL RUNTIME</text>
+  <text class="panel-title" x="90" y="220">Docker Compose on the developer computer</text>
+
+  <rect x="110" y="270" width="450" height="104" rx="14" fill="#F4F8FF" stroke="#B8D3F2" stroke-width="1.5"/>
+  <circle cx="142" cy="303" r="13" fill="#2878C8"/>
+  <path d="M135 302h14v10h-14z M137 297h10v4h-10z" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text class="node-title" x="166" y="304">User's web browser</text>
+  <text class="body" x="134" y="333">Opens the Angular app at localhost:4200</text>
+  <text class="small" x="134" y="354">The Angular client sends prediction requests from the browser.</text>
+
+  <path d="M335 375 V481" fill="none" stroke="#2878C8" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+  <rect x="348" y="411" width="157" height="26" rx="13" fill="#FFFFFF"/>
+  <text class="small" x="356" y="429">loads frontend over HTTP</text>
+
+  <rect x="84" y="440" width="502" height="752" rx="16" fill="#F9FBFF" stroke="#7CA8D8" stroke-width="2" stroke-dasharray="9 6"/>
+  <rect x="105" y="425" width="289" height="31" rx="8" fill="#EAF3FF"/>
+  <text x="120" y="446" font-size="13" font-weight="750" fill="#2465A9">Docker Compose  |  compose.yaml</text>
+
+  <rect x="110" y="490" width="450" height="147" rx="13" fill="#FFFFFF" stroke="#A9C9EB" stroke-width="1.5"/>
+  <rect x="110" y="490" width="7" height="147" rx="3" fill="#2878C8"/>
+  <text class="node-title" x="134" y="522">Angular frontend</text>
+  <text class="body" x="134" y="548">Container: node:20-slim · npm start</text>
+  <text class="body" x="134" y="571">Serves the SPA on container port 4200</text>
+  <text class="small" x="134" y="597">Bundles static flight-stats.json for dataset insights.</text>
+  <text class="small" x="134" y="618">Configured prediction API: http://localhost:5000</text>
+
+  <path d="M258 640 V732" fill="none" stroke="#2878C8" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+  <path d="M286 732 V642" fill="none" stroke="#64748B" stroke-width="2.5" marker-end="url(#arrow-gray)"/>
+  <text class="small" x="307" y="670">HTTP + JSON</text>
+  <text class="small" x="307" y="689">GET /options</text>
+  <text class="small" x="307" y="708">POST /predict; JSON response</text>
+
+  <rect x="110" y="740" width="450" height="164" rx="13" fill="#FFFFFF" stroke="#B9B0E8" stroke-width="1.5"/>
+  <rect x="110" y="740" width="7" height="164" rx="3" fill="#7357C8"/>
+  <text class="node-title" x="134" y="773">Flask prediction API</text>
+  <text class="body" x="134" y="800">Python 3.11 · Flask · container port 5000</text>
+  <text class="body" x="134" y="824">GET /health · GET /options · POST /predict</text>
+  <text class="small" x="134" y="849">Validates flight inputs and returns model predictions</text>
+  <text class="small" x="134" y="873">Host port mapping: localhost:5000 → container:5000</text>
+
+  <path d="M335 1012 V911" fill="none" stroke="#64748B" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#arrow-gray)"/>
+  <rect x="351" y="945" width="170" height="25" rx="12" fill="#F9FBFF"/>
+  <text class="small" x="359" y="962">pickle loaded at startup</text>
+
+  <rect x="110" y="1020" width="450" height="94" rx="13" fill="#F7F5FF" stroke="#C9C1EB" stroke-width="1.5"/>
+  <path d="M137 1044h20l8 8v28h-28z M157 1044v9h8 M143 1063h16 M143 1070h16" fill="none" stroke="#7357C8" stroke-width="1.7" stroke-linejoin="round"/>
+  <text class="node-title" x="178" y="1054">Trained model artifact</text>
+  <text class="small" x="178" y="1077">XGBoost pipeline + preprocessing</text>
+  <text class="mono" x="178" y="1098">ml/models/flight_delay_models.pkl</text>
+
+  <rect x="110" y="1133" width="450" height="39" rx="10" fill="#EAF3FF"/>
+  <text x="130" y="1158" font-size="12" font-weight="650" fill="#315B88">Published host ports: 4200:4200 frontend  |  5000:5000 API</text>
+
+  <!-- CI panel -->
+  <rect class="panel" x="660" y="150" width="550" height="1080" rx="18"/>
+  <rect x="660" y="150" width="550" height="7" rx="4" fill="#7357C8"/>
+  <text class="eyebrow" x="690" y="190" fill="#7357C8">02 / CONTINUOUS INTEGRATION</text>
+  <text class="panel-title" x="690" y="220">GitHub Actions · .github/workflows/ci.yml</text>
+  <text class="small" x="690" y="245">Runs on GitHub-hosted ubuntu-latest, not inside local Compose.</text>
+
+  <rect x="695" y="280" width="480" height="110" rx="13" fill="#F7F5FF" stroke="#C9C1EB" stroke-width="1.5"/>
+  <circle cx="729" cy="314" r="15" fill="#7357C8"/>
+  <path d="M725 306v16l13-8z" fill="#FFFFFF"/>
+  <text class="node-title" x="756" y="316">Workflow triggers</text>
+  <text class="body" x="718" y="348">push or pull_request targeting main</text>
+  <text class="small" x="718" y="371">Checkout repository; run the build and validation jobs.</text>
+
+  <path d="M935 391 V425" fill="none" stroke="#7357C8" stroke-width="2.3" marker-end="url(#arrow-purple)"/>
+  <rect x="695" y="432" width="480" height="165" rx="13" fill="#FFFFFF" stroke="#D4CCF0" stroke-width="1.5"/>
+  <circle cx="729" cy="466" r="17" fill="#7357C8"/>
+  <text class="step-number" x="729" y="471">1</text>
+  <text class="node-title" x="758" y="472">Python checks + model validation</text>
+  <text class="body" x="718" y="507">Python 3.11 · install backend requirements</text>
+  <text class="body" x="718" y="532">compileall backend ml</text>
+  <text class="body" x="718" y="557">Validate pickle artifact and non-empty experiments</text>
+  <text class="small" x="718" y="580">Checks the checked-in trained model; does not train it.</text>
+
+  <path d="M935 598 V625" fill="none" stroke="#7357C8" stroke-width="2.3" marker-end="url(#arrow-purple)"/>
+  <rect x="695" y="632" width="480" height="150" rx="13" fill="#FFFFFF" stroke="#D4CCF0" stroke-width="1.5"/>
+  <circle cx="729" cy="666" r="17" fill="#7357C8"/>
+  <text class="step-number" x="729" y="671">2</text>
+  <text class="node-title" x="758" y="672">Angular production build</text>
+  <text class="body" x="718" y="709">Node.js 20 · npm install</text>
+  <text class="body" x="718" y="734">npm run build</text>
+  <text class="small" x="718" y="759">Produces the production frontend bundle.</text>
+
+  <path d="M935 783 V810" fill="none" stroke="#7357C8" stroke-width="2.3" marker-end="url(#arrow-purple)"/>
+  <rect x="695" y="817" width="480" height="166" rx="13" fill="#FFFFFF" stroke="#D4CCF0" stroke-width="1.5"/>
+  <circle cx="729" cy="851" r="17" fill="#7357C8"/>
+  <text class="step-number" x="729" y="856">3</text>
+  <text class="node-title" x="758" y="857">Docker Compose image builds</text>
+  <text class="body" x="718" y="894">docker compose build</text>
+  <text class="body" x="718" y="919">Builds the frontend and backend images</text>
+  <text class="small" x="718" y="947">No image push or application deployment in this job.</text>
+
+  <path d="M935 984 V1010" fill="none" stroke="#7357C8" stroke-width="2.3" marker-end="url(#arrow-purple)"/>
+  <rect x="695" y="1017" width="480" height="112" rx="13" fill="#EAF7F2" stroke="#93CFB9" stroke-width="1.5"/>
+  <circle cx="729" cy="1053" r="16" fill="#18856B"/>
+  <path d="m721 1053 6 6 11-13" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="758" y="1056" font-size="17" font-weight="750" fill="#176B57">CI conclusion: success</text>
+  <text class="body" x="718" y="1090">Successful CI on main gates automatic Pages deployment.</text>
+  <text class="small" x="718" y="1112">A green build is not itself a public deployment.</text>
+
+  <!-- CD panel -->
+  <rect class="panel" x="1300" y="150" width="560" height="1080" rx="18"/>
+  <rect x="1300" y="150" width="560" height="7" rx="4" fill="#18856B"/>
+  <!-- CI success handoff to the CD trigger, routed through the gap between panels. -->
+  <path d="M1176 1073 H1255 V341 H1330" fill="none" stroke="#18856B" stroke-width="3" marker-end="url(#arrow-green)"/>
+  <text class="eyebrow" x="1330" y="190" fill="#18856B">03 / CONTINUOUS DELIVERY</text>
+  <text class="panel-title" x="1330" y="220">GitHub Pages · .github/workflows/cd.yml</text>
+  <text class="small" x="1330" y="245">Publishes the Angular static bundle; Flask is not deployed here.</text>
+
+  <rect x="1330" y="280" width="500" height="122" rx="13" fill="#EAF7F2" stroke="#93CFB9" stroke-width="1.5"/>
+  <circle cx="1364" cy="315" r="15" fill="#18856B"/>
+  <path d="m1357 315 5 5 10-11" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="node-title" x="1391" y="317">Automatic deployment gate</text>
+  <text class="body" x="1353" y="348">workflow_run: CI completed successfully</text>
+  <text class="body" x="1353" y="371">and head_branch = main</text>
+  <text class="small" x="1353" y="390">Manual workflow_dispatch is also available.</text>
+
+  <path d="M1580 403 V428" fill="none" stroke="#18856B" stroke-width="2.3" marker-end="url(#arrow-green)"/>
+  <rect x="1330" y="435" width="500" height="151" rx="13" fill="#FFFFFF" stroke="#B7DFD1" stroke-width="1.5"/>
+  <circle cx="1364" cy="469" r="17" fill="#18856B"/>
+  <text class="step-number" x="1364" y="474">1</text>
+  <text class="node-title" x="1393" y="475">Build the frontend for Pages</text>
+  <text class="body" x="1353" y="512">Checkout main · Node.js 20 · npm install</text>
+  <text class="body" x="1353" y="537">npm run build (production configuration)</text>
+  <text class="small" x="1353" y="563">The CD job rebuilds Angular before publishing it.</text>
+
+  <path d="M1580 587 V613" fill="none" stroke="#18856B" stroke-width="2.3" marker-end="url(#arrow-green)"/>
+  <rect x="1330" y="620" width="500" height="151" rx="13" fill="#FFFFFF" stroke="#B7DFD1" stroke-width="1.5"/>
+  <circle cx="1364" cy="654" r="17" fill="#18856B"/>
+  <text class="step-number" x="1364" y="659">2</text>
+  <text class="node-title" x="1393" y="660">Prepare the static Pages artifact</text>
+  <text class="body" x="1353" y="697">Configure Pages and upload the Angular output</text>
+  <text class="mono" x="1353" y="724">frontend/dist/flight-delay-frontend/browser</text>
+  <text class="small" x="1353" y="750">Contains built frontend assets, not a Flask service.</text>
+
+  <path d="M1580 772 V798" fill="none" stroke="#18856B" stroke-width="2.3" marker-end="url(#arrow-green)"/>
+  <rect x="1330" y="805" width="500" height="116" rx="13" fill="#FFFFFF" stroke="#B7DFD1" stroke-width="1.5"/>
+  <circle cx="1364" cy="839" r="17" fill="#18856B"/>
+  <text class="step-number" x="1364" y="844">3</text>
+  <text class="node-title" x="1393" y="845">Deploy Pages artifact</text>
+  <text class="body" x="1353" y="882">actions/deploy-pages@v4 publishes the site.</text>
+  <text class="small" x="1353" y="904">The built Angular frontend is the deployment unit.</text>
+
+  <path d="M1580 922 V949" fill="none" stroke="#18856B" stroke-width="2.3" marker-end="url(#arrow-green)"/>
+  <rect x="1330" y="956" width="500" height="125" rx="13" fill="#F0FAF6" stroke="#93CFB9" stroke-width="1.5"/>
+  <path d="M1354 982h22l8 8v25h-30z M1376 982v9h8" fill="none" stroke="#18856B" stroke-width="1.7" stroke-linejoin="round"/>
+  <text class="node-title" x="1395" y="990">GitHub Pages: static Angular only</text>
+  <text class="body" x="1353" y="1021">hussain-231999.github.io/DevOps-Lab-231999/</text>
+  <text class="small" x="1353" y="1051">Includes bundled flight-stats.json; no Flask API.</text>
+
+  <rect x="1330" y="1095" width="500" height="111" rx="13" fill="#FFF8E9" stroke="#E8C77F" stroke-width="1.5"/>
+  <text x="1353" y="1123" font-size="14" font-weight="750" fill="#8A5A10">Prediction API is not hosted on Pages</text>
+  <text class="small" x="1353" y="1147">Run Flask locally or on a separate Python-capable server.</text>
+  <text class="small" x="1353" y="1168">Current frontend URL is localhost:5000; a remote API</text>
+  <text class="small" x="1353" y="1188">needs a reachable endpoint configured in the frontend.</text>
+
+  <!-- Legend and scope note -->
+  <path d="M80 1270 H132" fill="none" stroke="#2878C8" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+  <text class="small" x="143" y="1274">Local browser / API traffic</text>
+  <path d="M350 1270 H402" fill="none" stroke="#7357C8" stroke-width="2.5" marker-end="url(#arrow-purple)"/>
+  <text class="small" x="413" y="1274">CI workflow stages</text>
+  <path d="M585 1270 H637" fill="none" stroke="#18856B" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+  <text class="small" x="648" y="1274">Successful CI to Pages CD</text>
+  <path d="M860 1270 H912" fill="none" stroke="#64748B" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#arrow-gray)"/>
+  <text class="small" x="923" y="1274">Model artifact loaded by Flask</text>
+  <text x="1860" y="1274" text-anchor="end" font-size="11.5" font-weight="650" fill="#53627A">Local Compose ≠ hosted CI runner ≠ Pages host</text>
+</svg>

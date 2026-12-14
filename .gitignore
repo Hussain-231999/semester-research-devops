@@ -1,0 +1,39 @@
+# Secrets and local environment
+.env
+*.pem
+
+# Full dataset (592 MB, over GitHub's limit). A 1% sample is committed instead.
+dataset/raw/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# PHP
+backend-php/vendor/
+backend-php/.phpunit.cache/
+backend-php/var/
+
+# Angular / Node
+frontend/node_modules/
+frontend/.angular/
+frontend/dist/
+node_modules/
+playwright-report/
+test-results/
+
+# LaTeX build output
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+
+# Editors and OS
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db

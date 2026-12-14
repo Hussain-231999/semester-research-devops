@@ -1,0 +1,102 @@
+<mxfile host="app.diagrams.net" modified="2026-11-30T15:00:00.000Z" agent="Copilot" version="25.0.2" type="device">
+  <diagram id="flight-delay-architecture" name="Flight Delay Architecture">
+    <mxGraphModel dx="1920" dy="1320" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1920" pageHeight="1320" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" value="Flight Delay Prediction | System Architecture&#xa;Angular frontend + Flask prediction API + trained XGBoost model | Local runtime, CI, and static-site CD are separate" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=26;fontStyle=1;fontColor=#17243A;" vertex="1" parent="1">
+          <mxGeometry x="60" y="34" width="1500" height="82" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="local-panel" value="01 / LOCAL RUNTIME&#xa;Docker Compose on the developer computer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DCE4EF;strokeWidth=2;verticalAlign=top;spacingTop=18;fontSize=18;fontStyle=1;fontColor=#2878C8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="150" width="550" height="1080" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser" value="User's browser&#xa;Opens Angular at localhost:4200" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F4F8FF;strokeColor=#B8D3F2;fontSize=15;fontStyle=1;fontColor=#17243A;" vertex="1" parent="1">
+          <mxGeometry x="110" y="270" width="450" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="compose" value="Docker Compose | compose.yaml" style="rounded=1;dashed=1;dashPattern=8 6;whiteSpace=wrap;html=1;fillColor=#F9FBFF;strokeColor=#7CA8D8;strokeWidth=2;verticalAlign=top;spacingTop=8;fontSize=14;fontStyle=1;fontColor=#2465A9;" vertex="1" parent="1">
+          <mxGeometry x="84" y="440" width="502" height="752" as="geometry"/>
+        </mxCell>
+        <mxCell id="angular" value="Angular frontend&#xa;node:20-slim | npm start | container :4200&#xa;Serves SPA and bundled static flight-stats.json&#xa;Configured API URL: http://localhost:5000" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A9C9EB;strokeWidth=2;fontSize=15;fontColor=#17243A;" vertex="1" parent="1">
+          <mxGeometry x="110" y="490" width="450" height="147" as="geometry"/>
+        </mxCell>
+        <mxCell id="flask" value="Flask prediction API&#xa;Python 3.11 | container :5000&#xa;GET /health | GET /options | POST /predict&#xa;Host mapping: localhost:5000 to container:5000" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B9B0E8;strokeWidth=2;fontSize=15;fontColor=#17243A;" vertex="1" parent="1">
+          <mxGeometry x="110" y="740" width="450" height="164" as="geometry"/>
+        </mxCell>
+        <mxCell id="model" value="Trained model artifact&#xa;XGBoost pipeline + preprocessing&#xa;ml/models/flight_delay_models.pkl&#xa;Loaded by Flask at startup" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7F5FF;strokeColor=#C9C1EB;strokeWidth=2;fontSize=14;fontColor=#17243A;" vertex="1" parent="1">
+          <mxGeometry x="110" y="1020" width="450" height="94" as="geometry"/>
+        </mxCell>
+        <mxCell id="host-ports" value="Published host ports: 4200:4200 frontend | 5000:5000 API" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF3FF;strokeColor=none;fontSize=12;fontColor=#315B88;" vertex="1" parent="1">
+          <mxGeometry x="110" y="1133" width="450" height="39" as="geometry"/>
+        </mxCell>
+        <mxCell id="browser-to-angular" value="HTTP :4200" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2878C8;strokeWidth=2;endArrow=block;endFill=1;fontSize=12;" edge="1" parent="1" source="browser" target="angular">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="angular-to-flask" value="Browser HTTP / JSON&#xa;GET /options | POST /predict | JSON response" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2878C8;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;fontSize=12;" edge="1" parent="1" source="angular" target="flask">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="model-to-flask" value="pickle loaded at startup" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#64748B;strokeWidth=2;dashed=1;endArrow=block;endFill=1;fontSize=12;" edge="1" parent="1" source="model" target="flask">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="ci-panel" value="02 / CONTINUOUS INTEGRATION&#xa;GitHub Actions | .github/workflows/ci.yml&#xa;GitHub-hosted ubuntu-latest runner, separate from local Compose" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DCE4EF;strokeWidth=2;verticalAlign=top;spacingTop=18;fontSize=17;fontStyle=1;fontColor=#7357C8;" vertex="1" parent="1">
+          <mxGeometry x="660" y="150" width="550" height="1080" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci-trigger" value="Trigger&#xa;push or pull_request targeting main" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7F5FF;strokeColor=#C9C1EB;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="695" y="280" width="480" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci-python" value="1. Python checks + model validation&#xa;Python 3.11 | install backend requirements&#xa;compileall backend ml&#xa;Validate pickle artifact and non-empty experiments" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D4CCF0;strokeWidth=2;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="695" y="432" width="480" height="165" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci-angular" value="2. Angular production build&#xa;Node.js 20 | npm install&#xa;npm run build" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D4CCF0;strokeWidth=2;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="695" y="632" width="480" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci-compose" value="3. Docker Compose image builds&#xa;docker compose build&#xa;Builds frontend + backend images; no push or deployment" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D4CCF0;strokeWidth=2;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="695" y="817" width="480" height="166" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci-success" value="CI conclusion: SUCCESS&#xa;Successful CI on main gates automatic Pages deployment.&#xa;Image-build success alone is not a public deployment." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF7F2;strokeColor=#93CFB9;strokeWidth=2;fontSize=14;fontStyle=1;fontColor=#176B57;" vertex="1" parent="1">
+          <mxGeometry x="695" y="1017" width="480" height="112" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci-trigger-python" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7357C8;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="ci-trigger" target="ci-python"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ci-python-angular" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7357C8;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="ci-python" target="ci-angular"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ci-angular-compose" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7357C8;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="ci-angular" target="ci-compose"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ci-compose-success" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7357C8;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="ci-compose" target="ci-success"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <mxCell id="cd-panel" value="03 / CONTINUOUS DELIVERY&#xa;GitHub Pages | .github/workflows/cd.yml" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DCE4EF;strokeWidth=2;verticalAlign=top;spacingTop=18;fontSize=17;fontStyle=1;fontColor=#18856B;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="150" width="560" height="1080" as="geometry"/>
+        </mxCell>
+        <mxCell id="cd-trigger" value="Automatic gate: CI workflow_run completed&#xa;conclusion = success AND head_branch = main&#xa;Manual workflow_dispatch is also enabled" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF7F2;strokeColor=#93CFB9;strokeWidth=2;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1330" y="280" width="500" height="122" as="geometry"/>
+        </mxCell>
+        <mxCell id="cd-build" value="1. Build Angular for Pages&#xa;Checkout main | Node.js 20 | npm install&#xa;npm run build (production configuration)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B7DFD1;strokeWidth=2;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1330" y="435" width="500" height="151" as="geometry"/>
+        </mxCell>
+        <mxCell id="cd-upload" value="2. Configure Pages + upload static artifact&#xa;frontend/dist/flight-delay-frontend/browser&#xa;Angular assets only; no Flask service" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B7DFD1;strokeWidth=2;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1330" y="620" width="500" height="151" as="geometry"/>
+        </mxCell>
+        <mxCell id="cd-deploy" value="3. Deploy Pages artifact&#xa;actions/deploy-pages@v4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B7DFD1;strokeWidth=2;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1330" y="805" width="500" height="116" as="geometry"/>
+        </mxCell>
+        <mxCell id="pages" value="GitHub Pages: static Angular only&#xa;hussain-231999.github.io/DevOps-Lab-231999/&#xa;Includes bundled flight-stats.json; no Flask API." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F0FAF6;strokeColor=#93CFB9;strokeWidth=2;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1330" y="956" width="500" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="api-not-hosted" value="Prediction API is not hosted on Pages&#xa;Run Flask locally or on a separate Python-capable server.&#xa;Current frontend URL is localhost:5000; a remote API needs a reachable endpoint configured in the frontend." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF8E9;strokeColor=#E8C77F;strokeWidth=2;fontSize=13;fontColor=#8A5A10;" vertex="1" parent="1">
+          <mxGeometry x="1330" y="1095" width="500" height="111" as="geometry"/>
+        </mxCell>
+        <mxCell id="cd-trigger-build" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#18856B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="cd-trigger" target="cd-build"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="cd-build-upload" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#18856B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="cd-build" target="cd-upload"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="cd-upload-deploy" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#18856B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="cd-upload" target="cd-deploy"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="cd-deploy-pages" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#18856B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="cd-deploy" target="pages"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="pages-api-note" value="requires a running / reachable API" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#D59B38;strokeWidth=2;dashed=1;endArrow=none;fontSize=11;" edge="1" parent="1" source="pages" target="api-not-hosted"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="success-to-cd" value="successful CI on main" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#18856B;strokeWidth=3;endArrow=block;endFill=1;fontSize=12;fontStyle=1;fontColor=#176B57;" edge="1" parent="1" source="ci-success" target="cd-trigger">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1255" y="1073"/>
+              <mxPoint x="1255" y="341"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
