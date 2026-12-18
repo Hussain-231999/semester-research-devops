@@ -10,10 +10,6 @@
 %      XGBoost Flight Delay Prediction and Deploying an Honest Model
 %   3. From Leaky Regression to Deployable Classification: Leakage-Aware
 %      Pre-Departure Flight Delay Prediction with an MLOps Pipeline
-%
-%  Placeholders to fill in: [University], [Department], [Supervisor],
-%  [City, Country], [email]. Search for "[" to find them, together with
-%  the [CITATION NEEDED: ...] markers.
 % =====================================================================
 \documentclass[conference]{IEEEtran}
 
@@ -41,17 +37,19 @@ A Reproducible, Pre-Departure Re-evaluation\\ of an XGBoost Approach}
 \author{
 \IEEEauthorblockN{Hussain Abdullah}
 \IEEEauthorblockA{Reg.\ No.\ 231999, BSSE-F23-A\\
-[Department]\\
-[University]\\
-[City, Country]\\
-[email]}
+Department of Creative Technologies\\
+Faculty of Computing and AI\\
+Air University\\
+Islamabad, Pakistan\\
+231999@students.au.edu.pk}
 \and
-\IEEEauthorblockN{[Supervisor Name]}
+\IEEEauthorblockN{Mr. Ali Javed Peerzada}
 \IEEEauthorblockA{\textit{Supervisor}\\
-[Department]\\
-[University]\\
-[City, Country]\\
-[email]}
+Department of Creative Technologies\\
+Faculty of Computing and AI\\
+Air University\\
+Islamabad, Pakistan\\
+ali.javed@au.edu.pk}
 }
 
 \maketitle
@@ -171,8 +169,7 @@ departure delays with random forests using temporal and spatial network
 delay variables; for a two-hour forecast horizon, their mean test error
 was 19\% when classifying delays as above or below 60 minutes, as
 summarised in~\cite{jha2024}. Defining the forecast horizon makes clear
-what is known when the prediction is made, the principle we apply here. Broader surveys of the field
-exist [CITATION NEEDED: survey of ML-based flight delay prediction].
+what is known when the prediction is made, the principle we apply here.
 
 \subsection{Data leakage in machine learning}
 Kaufman \emph{et al.}~\cite{kaufman2012} define leakage as the use of
@@ -453,7 +450,7 @@ from the production instance.
 \caption{Deployment measurements on the EC2 instance}
 \label{tab:deploy}
 \footnotesize
-\begin{tabular}{@{}lr@{}}
+\begin{tabular}{@{}p{0.70\columnwidth}r@{}}
 \toprule
 Measurement & Value \\
 \midrule
@@ -589,8 +586,8 @@ stratified test set, each using its validation-selected threshold.
 \caption{Pre-departure classification (delay $\geq$ 15\,min), test set}
 \label{tab:clf}
 \centering
-\small
-\setlength{\tabcolsep}{3.2pt}
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
 \begin{tabular}{@{}l c c c c c c c@{}}
 \toprule
 Model & Thr. & Acc. & Prec. & Rec. & F1 & ROC & PR \\
