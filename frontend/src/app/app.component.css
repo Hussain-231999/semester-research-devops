@@ -203,7 +203,7 @@ main {
 
 .view-tabs button.active {
   color: #fff;
-  background: var(--accent);
+  background: #2563eb;
 }
 
 .insights-view {
@@ -931,15 +931,41 @@ button.narrow {
   width: min(420px, 100%);
   display: grid;
   gap: 14px;
+  padding: 1.5rem;
 }
 
-.auth-card input {
+/* Inputs follow the theme instead of the browser's default grey field. */
+input:not([type='checkbox']):not([type='radio']) {
   width: 100%;
   box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid #d0d5dd;
-  border-radius: 10px;
+  padding: .75rem .9rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface-2);
   font: inherit;
+  transition: border-color .15s, box-shadow .15s;
+}
+
+input::placeholder {
+  color: var(--muted);
+}
+
+input:hover {
+  border-color: var(--accent);
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+/* Keep Chrome/Edge autofill from painting a light box in dark mode. */
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--text);
+  box-shadow: 0 0 0 1000px var(--surface-2) inset;
+  caret-color: var(--text);
 }
 
 .auth-tabs {
@@ -947,23 +973,31 @@ button.narrow {
   grid-template-columns: 1fr 1fr;
   gap: 6px;
   padding: 4px;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: #f2f4f7;
+  background: var(--surface-2);
 }
 
 .auth-tabs button {
   border: 0;
   border-radius: 9px;
-  padding: 8px;
-  font: inherit;
-  font-weight: 600;
+  padding: .6rem;
+  color: var(--muted);
   background: transparent;
+  font: inherit;
+  font-weight: 650;
   cursor: pointer;
+  transition: color .15s, background .15s;
+}
+
+.auth-tabs button:hover:not(.active) {
+  color: var(--text);
 }
 
 .auth-tabs button.active {
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+  color: #fff;
+  background: #2563eb;
+  box-shadow: 0 4px 12px var(--accent-soft);
 }
 
 tr.clickable {
@@ -972,7 +1006,7 @@ tr.clickable {
 
 tr.clickable:hover,
 tr.clickable:focus-visible {
-  background: #f5f8ff;
+  background: var(--accent-soft);
   outline: none;
 }
 
@@ -990,12 +1024,12 @@ tr.clickable:focus-visible {
 .detail-grid div {
   padding: 12px;
   border-radius: 10px;
-  background: #f9fafb;
+  background: var(--surface-2);
 }
 
 .detail-grid dt {
   font-size: 0.8rem;
-  color: #667085;
+  color: var(--muted);
 }
 
 .detail-grid dd {
@@ -1012,11 +1046,11 @@ tr.clickable:focus-visible {
 }
 
 .pill-late {
-  background: #fef3f2;
-  color: #b42318;
+  color: var(--danger);
+  background: var(--danger-bg);
 }
 
 .pill-ok {
-  background: #ecfdf3;
-  color: #067647;
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
 }
